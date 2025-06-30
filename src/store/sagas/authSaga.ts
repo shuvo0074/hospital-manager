@@ -17,7 +17,8 @@
  */
 
 import {takeLatest, put, call} from 'redux-saga/effects';
-import {loginRequest, loginSuccess, loginFailure} from '../slices/authSlice';
+import {loginRequest, loginSuccess, loginFailure, logout} from '../slices/authSlice';
+import {setUser, clearUser} from '../slices/userSlice';
 
 /**
  * Mock API call for authentication
@@ -34,8 +35,15 @@ const loginApi = async (email: string, password: string) => {
   // Mock validation
   if (email === 'a@a.com' && password === '1234') {
     return {
+      id: "123e4567-e89b-12d3-a456-426614174000",
       email,
-      token: 'mock-jwt-token',
+      firstName: "John",
+      lastName: "Doe",
+      role: "patient",
+      accessToken: 'mock-jwt-access-token',
+      refreshToken: "123e4567-e89b-12d3-a456-426614174000",
+      expiresIn: 1440,
+      expireTimeStamp: new Date(Date.now() + 1440 * 60 * 1000), // 1440 minutes from now
     };
   }
   throw new Error('Invalid credentials');
@@ -56,8 +64,12 @@ function* handleLogin(action: ReturnType<typeof loginRequest>): Generator<any, v
     const {email, password} = action.payload;
     // yield pauses execution until the API call completes
     const response = yield call(loginApi, email, password);
-    // yield pauses execution until the success action is dispatched
-    yield put(loginSuccess(response));
+    
+    // Dispatch to auth slice for authentication state
+    yield put(loginSuccess());
+    
+    // Dispatch to user slice for detailed user data
+    yield put(setUser(response));
   } catch (error) {
     // yield pauses execution until the failure action is dispatched
     yield put(loginFailure(error instanceof Error ? error.message : 'An error occurred'));
@@ -65,10 +77,26 @@ function* handleLogin(action: ReturnType<typeof loginRequest>): Generator<any, v
 }
 
 /**
+ * Handles logout request
+ * Generator function that:
+ * 1. Clears user data from user slice
+ * 2. Auth slice logout action will be handled by the reducer
+ * 
+ * @param action - Logout action
+ */
+function* handleLogout(): Generator<any, void, any> {
+  // Clear user data from user slice
+  yield put(clearUser());
+  // Auth slice logout action is handled by the reducer automatically
+}
+
+/**
  * Root authentication saga
  * Generator function that:
  * 1. Watches for login requests
  * 2. Calls handleLogin when a request is received
+ * 3. Watches for logout requests
+ * 4. Calls handleLogout when a request is received
  * 
  * takeLatest:
  * - Cancels any previous login attempts
@@ -77,4 +105,5 @@ function* handleLogin(action: ReturnType<typeof loginRequest>): Generator<any, v
  */
 export function* authSaga(): Generator<any, void, any> {
   yield takeLatest(loginRequest.type, handleLogin);
+  yield takeLatest(logout.type, handleLogout);
 } 
